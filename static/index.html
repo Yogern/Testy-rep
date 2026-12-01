@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060911" />
+  <title>VoxGlass — Neural TTS Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2.1" />
+</head>
+<body>
+  <!-- Real Optical Liquid Glass SVG Refraction Filters -->
+  <svg class="svg-filters" aria-hidden="true" width="0" height="0">
+    <defs>
+      <filter id="liquid-glass-refract" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="2.2" result="smoothNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="14" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="island-refract" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.016 0.024" numOctaves="2" seed="19" result="inoise" />
+        <feGaussianBlur in="inoise" stdDeviation="1.8" result="ismooth" />
+        <feDisplacementMap in="SourceGraphic" in2="ismooth" scale="18" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Subtle Luminous Ambient Backdrop -->
+  <div class="ambient-scene" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="ambient-grid"></div>
+    <div class="ambient-watermark">VOXGLASS · NEURAL ACOUSTICS</div>
+  </div>
+
+  <!-- Living Collapsible Liquid Glass Dynamic Island -->
+  <header id="dynamic-island" class="dynamic-island" data-expanded="false" role="region" aria-label="Dynamic Island" hidden>
+    <div class="island-compact" id="island-toggle-area">
+      <span class="island-dot" id="island-status-dot"></span>
+      <span class="island-title" id="island-label">VoxGlass</span>
+      <div class="island-wave" id="island-wave" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <span class="island-pill" id="island-engine-badge">EDGE</span>
+      <button class="island-icon-btn" id="island-play-btn" type="button" title="Воспроизвести / Пауза" hidden>▶</button>
+      <button class="island-icon-btn" id="island-expand-btn" type="button" title="Раскрыть остров">⌄</button>
+    </div>
+
+    <div class="island-expanded" id="island-expanded">
+      <div class="island-nav">
+        <button class="island-nav-btn active" data-view="studio" type="button">Студия</button>
+        <button class="island-nav-btn" data-view="api" type="button">API & Ссылки</button>
+        <button class="island-nav-btn" data-view="admin" id="island-admin-nav" type="button" hidden>Админка</button>
+        <button class="island-nav-btn" data-view="account" id="island-account-nav" type="button">Вход</button>
+      </div>
+      <div class="island-quick-row">
+        <div class="island-timers" id="island-timers"></div>
+        <button class="glass-chip-btn" id="collapse-workspace-btn" type="button">Свернуть в остров</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Main Workspace Container -->
+  <main id="workspace" class="workspace">
+    <!-- Auth Gate -->
+    <section id="auth-gate" class="glass-card auth-gate" hidden>
+      <div class="auth-gate-inner">
+        <div class="eyebrow">ЗАЩИЩЁННЫЙ ДОСТУП</div>
+        <h1 class="hero-title" id="gate-site-title">VoxGlass TTS</h1>
+        <p class="muted" id="gate-subtitle">
+          Вход по логину и паролю администратора. Сессии защищены HttpOnly Strict Cookie и 2FA.
+        </p>
+        <div id="no-superadmin-alert" class="glass-alert" hidden>
+          <strong>Суперадминистратор ещё не создан.</strong><br />
+          Выполните в консоли Wispbyte:<br />
+          <code>superadmin create admin ВАШ_ПАРОЛЬ</code>
+        </div>
+        <form id="login-form" class="form-stack">
+          <label class="field">
+            <span>Логин</span>
+            <input type="text" id="login-username" autocomplete="username" required placeholder="admin" />
+          </label>
+          <label class="field">
+            <span>Пароль</span>
+            <input type="password" id="login-password" autocomplete="current-password" required placeholder="••••••••••••" />
+          </label>
+          <label class="field" id="login-totp-wrap" hidden>
+            <span>Код 2FA (Google Authenticator или резервный)</span>
+            <input type="text" id="login-totp" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
+          </label>
+          <button type="submit" class="btn-primary" id="login-submit-btn">Войти безопасно</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 1: TTS STUDIO -->
+    <section id="view-studio" class="view-section" data-view="studio" hidden>
+      <div class="studio-grid">
+        <!-- Left / Top: Text Input & Synthesis -->
+        <div class="glass-card studio-editor-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">NEURAL SYNTHESIS · REAL-TIME</div>
+              <h1 class="card-title" id="studio-site-title">VoxGlass Studio</h1>
+            </div>
+            <div class="char-pill" id="char-counter">0 символов</div>
+          </div>
+
+          <div class="engine-pills" id="studio-engine-pills" role="tablist" aria-label="TTS Движки"></div>
+
+          <div class="textarea-shell">
+            <textarea
+              id="tts-text"
+              rows="6"
+              placeholder="Введите текст для озвучки... Для Silero поддерживаются акценты **слово** и SSML."
+            ></textarea>
+            <div class="textarea-tools">
+              <button type="button" class="mini-pill" id="btn-sample-ru">Пример RU</button>
+              <button type="button" class="mini-pill" id="btn-sample-en">Sample EN</button>
+              <button type="button" class="mini-pill" id="btn-copy-quick-link">Скопировать ссылку</button>
+              <button type="button" class="mini-pill" id="btn-clear-text">Очистить</button>
+            </div>
+          </div>
+
+          <div class="synth-actions">
+            <button type="button" class="btn-primary btn-synth" id="btn-synthesize">
+              <span class="btn-spinner" id="synth-spinner" hidden></span>
+              <span id="btn-synth-text">Синтезировать речь</span>
+            </button>
+          </div>
+
+          <!-- Liquid Audio Player -->
+          <div id="player-card" class="player-shell" hidden>
+            <canvas id="waveform-canvas" class="waveform-canvas" width="600" height="72"></canvas>
+            <div class="player-controls">
+              <button type="button" class="icon-circle" id="player-play-btn">▶</button>
+              <div class="player-meta">
+                <div class="player-title" id="player-meta-title">Готово</div>
+                <input type="range" id="player-seek" min="0" max="100" value="0" step="0.1" />
+              </div>
+              <span class="player-time" id="player-time">0:00</span>
+              <a id="player-download" class="glass-chip-btn" download="voxglass.mp3">Скачать</a>
+            </div>
+            <audio id="audio-el" preload="metadata"></audio>
+          </div>
+        </div>
+
+        <!-- Right / Bottom: Voice & Acoustic Controls -->
+        <div class="glass-card studio-controls-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">ПАРАМЕТРЫ ГОЛОСА</div>
+              <h2 class="card-title">Голос и акустика</h2>
+            </div>
+            <button type="button" class="mini-pill" id="btn-reset-params">Сбросить</button>
+          </div>
+
+          <!-- Custom Liquid Glass Searchable Voice Dropdown (NO autofocus on search!) -->
+          <div class="field">
+            <span>Голос (<span id="voice-count">0</span>)</span>
+            <div class="glass-dropdown" id="voice-dropdown" data-open="false">
+              <button type="button" class="glass-dropdown-trigger" id="voice-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <div class="vdd-main">
+                  <span class="vdd-name" id="voice-selected-name">Загрузка голосов...</span>
+                  <span class="vdd-meta" id="voice-selected-meta">EDGE · ru-RU</span>
+                </div>
+                <span class="vdd-chevron">⌄</span>
+              </button>
+
+              <div class="glass-dropdown-panel" id="voice-dropdown-panel" role="listbox">
+                <div class="vdd-search-bar">
+                  <input
+                    type="search"
+                    id="voice-search"
+                    placeholder="Поиск голоса (нажмите, чтобы искать)..."
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <div class="lang-chips" id="lang-chips">
+                    <button type="button" class="mini-pill active" data-lang="all">Все</button>
+                    <button type="button" class="mini-pill" data-lang="ru">RU</button>
+                    <button type="button" class="mini-pill" data-lang="en">EN</button>
+                    <button type="button" class="mini-pill" data-lang="de">DE</button>
+                    <button type="button" class="mini-pill" data-lang="fr">FR</button>
+                    <button type="button" class="mini-pill" data-lang="uk">UK</button>
+                  </div>
+                </div>
+                <div class="vdd-list" id="voice-dropdown-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Speed 0.01x .. 10.0x -->
+          <div class="param-block">
+            <div class="param-head">
+              <span>Скорость речи (0.01x — 10.0x)</span>
+              <div class="num-unit">
+                <input type="number" id="speed-num" min="0.01" max="10" step="0.01" value="1.00" />
+                <span>x</span>
+              </div>
+            </div>
+            <input type="range" id="speed-range" min="0.01" max="4.0" step="0.01" value="1.0" />
+            <div class="preset-row" id="speed-presets">
+              <button type="button" class="mini-pill" data-speed="0.25">0.25x</button>
+              <button type="button" class="mini-pill" data-speed="0.75">0.75x</button>
+              <button type="button" class="mini-pill" data-speed="1">1.0x</button>
+              <button type="button" class="mini-pill" data-speed="1.5">1.5x</button>
+              <button type="button" class="mini-pill" data-speed="2.5">2.5x</button>
+              <button type="button" class="mini-pill" data-speed="5">5.0x</button>
+              <button type="button" class="mini-pill" data-speed="10">10x</button>
+            </div>
+          </div>
+
+          <!-- Pitch -24 .. +24 -->
+          <div class="param-block">
+            <div class="param-head">
+              <span>Тональность (полутоны)</span>
+              <div class="num-unit">
+                <input type="number" id="pitch-num" min="-24" max="24" step="0.5" value="0" />
+                <span>st</span>
+              </div>
+            </div>
+            <input type="range" id="pitch-range" min="-24" max="24" step="0.5" value="0" />
+          </div>
+
+          <!-- Volume 0 .. 3 -->
+          <div class="param-block">
+            <div class="param-head">
+              <span>Громкость</span>
+              <div class="num-unit">
+                <input type="number" id="volume-num" min="0" max="3" step="0.05" value="1.00" />
+                <span>x</span>
+              </div>
+            </div>
+            <input type="range" id="volume-range" min="0" max="3" step="0.05" value="1.0" />
+          </div>
+
+          <!-- Format -->
+          <div class="param-block">
+            <div class="param-head"><span>Формат аудио</span></div>
+            <div class="format-pills" id="format-pills">
+              <button type="button" class="mini-pill active" data-fmt="mp3">MP3</button>
+              <button type="button" class="mini-pill" data-fmt="wav">WAV</button>
+              <button type="button" class="mini-pill" data-fmt="ogg">OGG</button>
+              <button type="button" class="mini-pill" data-fmt="flac">FLAC</button>
+            </div>
+          </div>
+
+          <details id="advanced-details" class="glass-details">
+            <summary>Расширенные параметры (Piper / Silero / Sherpa)</summary>
+            <div class="advanced-grid">
+              <label class="field">
+                <span>Частота (Hz)</span>
+                <select id="sample-rate-select">
+                  <option value="">Авто</option>
+                  <option value="16000">16 000 Hz</option>
+                  <option value="22050">22 050 Hz</option>
+                  <option value="24000">24 000 Hz</option>
+                  <option value="44100">44 100 Hz</option>
+                  <option value="48000">48 000 Hz</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Speaker ID</span>
+                <input type="number" id="speaker-id-num" min="0" max="1000" value="0" />
+              </label>
+              <label class="field">
+                <span>Noise Scale</span>
+                <input type="number" id="noise-scale-num" min="0" max="2" step="0.05" value="0.667" />
+              </label>
+              <label class="field">
+                <span>Noise W Scale</span>
+                <input type="number" id="noise-w-num" min="0" max="2" step="0.05" value="0.8" />
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="ssml-check" />
+                <span>Режим SSML (Silero)</span>
+              </label>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="glass-card history-card" id="history-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">ЛОКАЛЬНАЯ ИСТОРИЯ</div>
+            <h2 class="card-title">Недавние озвучки</h2>
+          </div>
+          <button type="button" class="mini-pill" id="btn-clear-history">Очистить</button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: INTERACTIVE ONE-LINK BUILDER & STATIC SITE API -->
+    <section id="view-api" class="view-section" data-view="api" hidden>
+      <div class="glass-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">ONE-LINK BUILDER · STATIC SITE READY (CORS ON)</div>
+            <h2 class="card-title">Конструктор готовой ссылки и API</h2>
+          </div>
+          <span class="badge-pill" id="api-prefix-badge">/api/v1</span>
+        </div>
+        <p class="muted">
+          Выберите маршрут (стандартный API или вашу кастомную ссылку без ключа), подставьте ключ/пароль — и скопируйте готовую 1-строчную ссылку для статического сайта, HTML <code>&lt;audio&gt;</code>, бота или браузера.
+        </p>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>Целевой маршрут / ссылка</span>
+            <select id="builder-route-select"></select>
+          </label>
+          <label class="field">
+            <span>API ключ (если нужен для маршрута)</span>
+            <input type="text" id="builder-api-key" placeholder="vg_... (или оставьте пустым)" />
+          </label>
+          <label class="field">
+            <span>Пароль ключа / ссылки (опционально)</span>
+            <input type="password" id="builder-api-pass" placeholder="Необязательно" />
+          </label>
+          <label class="check-row" style="align-self:end; padding-bottom:10px;">
+            <input type="checkbox" id="builder-download-flag" />
+            <span>Скачивать файлом (<code>download=1</code>)</span>
+          </label>
+        </div>
+
+        <!-- Ready-to-copy One-Link Box -->
+        <div class="code-box">
+          <div class="code-head">
+            <span>Готовая одна ссылка (URL — для &lt;audio&gt;, браузера и статических сайтов)</span>
+            <div class="row-gap" style="margin:0">
+              <button type="button" class="mini-pill" id="btn-open-onelink">Открыть</button>
+              <button type="button" class="mini-pill active" id="btn-copy-onelink">Копировать URL</button>
+            </div>
+          </div>
+          <pre id="api-onelink-preview" style="white-space:pre-wrap; word-break:break-all;"></pre>
+        </div>
+
+        <!-- Static Site HTML + JS Snippets -->
+        <div class="code-box">
+          <div class="code-head">
+            <span>HTML + JS для статического сайта (работает на GitHub Pages / Netlify / локально)</span>
+            <button type="button" class="mini-pill" id="btn-copy-static">Копировать</button>
+          </div>
+          <pre id="api-static-preview"></pre>
+        </div>
+
+        <div class="code-box">
+          <div class="code-head">
+            <span>cURL</span>
+            <button type="button" class="mini-pill" id="btn-copy-curl">Копировать</button>
+          </div>
+          <pre id="api-curl-preview"></pre>
+        </div>
+
+        <div class="code-box">
+          <div class="code-head">
+            <span>Python (httpx)</span>
+            <button type="button" class="mini-pill" id="btn-copy-py">Копировать</button>
+          </div>
+          <pre id="api-py-preview"></pre>
+        </div>
+      </div>
+
+      <!-- Discovery API Catalog -->
+      <div class="glass-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">DISCOVERY API · МЕТАДАННЫЕ TTS</div>
+            <h3 class="card-title">API для получения списка всех голосов, языков и возможностей</h3>
+          </div>
+        </div>
+        <div id="discovery-endpoints-list" class="table-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ADMIN PANEL (each sub-tab has its own URL /admin/<tab>) -->
+    <section id="view-admin" class="view-section" data-view="admin" hidden>
+      <div class="admin-tabs-bar glass-card">
+        <button type="button" class="admin-tab active" data-atab="overview">Обзор</button>
+        <button type="button" class="admin-tab" data-atab="engines">TTS Движки</button>
+        <button type="button" class="admin-tab" data-atab="routes">Ссылки API</button>
+        <button type="button" class="admin-tab" data-atab="keys">API Ключи</button>
+        <button type="button" class="admin-tab" data-atab="settings">Настройки</button>
+        <button type="button" class="admin-tab" data-atab="users">Админы</button>
+        <button type="button" class="admin-tab" data-atab="security">Защита & Аудит</button>
+      </div>
+
+      <!-- Admin Tab: Overview -->
+      <div class="admin-pane" data-apane="overview">
+        <div class="stats-grid" id="admin-stats-grid"></div>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">ОПЕРАТИВНАЯ ПАМЯТЬ И КЭШ</div>
+              <h3 class="card-title">Управление ОЗУ и кэшем аудио (защита от 15% CPU)</h3>
+            </div>
+            <div class="row-gap" style="margin:0">
+              <button type="button" class="btn-secondary" id="btn-clear-audio-cache">Очистить кэш аудио</button>
+              <button type="button" class="btn-secondary" id="btn-unload-ram">Выгрузить модели из ОЗУ</button>
+            </div>
+          </div>
+          <div id="ram-models-list" class="muted">Нет загруженных моделей</div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Selective TTS Engines -->
+      <div class="admin-pane" data-apane="engines" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">ВЫБОРОЧНАЯ УСТАНОВКА</div>
+              <h3 class="card-title">4 TTS движка — чистая установка, переустановка и удаление</h3>
+            </div>
+            <button type="button" class="mini-pill" id="btn-refresh-engines">Обновить</button>
+          </div>
+          <p class="muted">
+            Ставьте только нужный движок для экономии диска Wispbyte. Удаление полностью очищает пакет Python, кэш модулей, модели на диске и кэш аудио.
+          </p>
+          <div id="engines-admin-list" class="engines-grid"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Custom Editable API Routes -->
+      <div class="admin-pane" data-apane="routes" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">РЕДАКТИРУЕМЫЕ ССЫЛКИ</div>
+              <h3 class="card-title">Кастомные API маршруты (можно без ключа!)</h3>
+            </div>
+          </div>
+          <form id="route-form" class="form-grid">
+            <input type="hidden" id="route-edit-id" value="" />
+            <label class="field">
+              <span>Название</span>
+              <input type="text" id="route-name" required placeholder="Голос для статического сайта" />
+            </label>
+            <label class="field">
+              <span>Любой URL путь (редактируется!)</span>
+              <input type="text" id="route-path" required placeholder="/say или /site-tts" />
+            </label>
+            <label class="field">
+              <span>Режим защиты ссылки</span>
+              <select id="route-auth-mode">
+                <option value="none">Без ключа (открытая ссылка)</option>
+                <option value="password">Только пароль</option>
+                <option value="key">Только API ключ</option>
+                <option value="key_password">API ключ + Пароль</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Пароль ссылки (опционально)</span>
+              <input type="password" id="route-password" placeholder="Оставьте пустым, чтобы не менять" />
+            </label>
+            <label class="field">
+              <span>Движок по умолчанию</span>
+              <select id="route-engine">
+                <option value="edge">edge</option>
+                <option value="piper">piper</option>
+                <option value="silero">silero</option>
+                <option value="sherpa">sherpa</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Голос по умолчанию</span>
+              <input type="text" id="route-voice" value="ru-RU-SvetlanaNeural" />
+            </label>
+            <label class="field">
+              <span>Скорость (0.01–10.0)</span>
+              <input type="number" id="route-speed" min="0.01" max="10" step="0.01" value="1.0" />
+            </label>
+            <label class="field">
+              <span>Тональность (-24..+24)</span>
+              <input type="number" id="route-pitch" min="-24" max="24" step="0.5" value="0" />
+            </label>
+            <label class="field">
+              <span>Формат</span>
+              <select id="route-format">
+                <option value="mp3">mp3</option>
+                <option value="wav">wav</option>
+                <option value="ogg">ogg</option>
+                <option value="flac">flac</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Лимит RPM / IP</span>
+              <input type="number" id="route-rpm" min="0" value="60" />
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="route-overrides" checked />
+              <span>Разрешить менять голос/скорость в URL</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="route-enabled" checked />
+              <span>Маршрут активен</span>
+            </label>
+            <div class="form-actions-full">
+              <button type="submit" class="btn-primary" id="route-submit-btn">Создать ссылку</button>
+              <button type="button" class="btn-secondary" id="route-cancel-btn" hidden>Отмена</button>
+            </div>
+          </form>
+          <div id="routes-list" class="table-list"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: API Keys -->
+      <div class="admin-pane" data-apane="keys" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">API КЛЮЧИ + ПАРОЛЬ В КЛЮЧЕ</div>
+              <h3 class="card-title">Управление API ключами</h3>
+            </div>
+          </div>
+          <div id="new-key-reveal" class="glass-alert" hidden></div>
+          <form id="key-form" class="form-grid">
+            <label class="field">
+              <span>Название ключа</span>
+              <input type="text" id="key-name" required placeholder="Production Site" />
+            </label>
+            <label class="field">
+              <span>Пароль для ключа (опционально)</span>
+              <input type="password" id="key-password" placeholder="KEY:PASSWORD" />
+            </label>
+            <label class="field">
+              <span>Лимит запросов / мин (0 = безлим)</span>
+              <input type="number" id="key-rpm" min="0" value="60" />
+            </label>
+            <label class="field">
+              <span>Дневной лимит символов (0 = безлим)</span>
+              <input type="number" id="key-daily" min="0" value="0" />
+            </label>
+            <label class="field">
+              <span>Разрешённые движки (через запятую или *)</span>
+              <input type="text" id="key-engines" value="*" />
+            </label>
+            <label class="field">
+              <span>IP Allowlist (через запятую, пусто = все)</span>
+              <input type="text" id="key-ips" placeholder="1.2.3.4, 10.0.0.0/24" />
+            </label>
+            <div class="form-actions-full">
+              <button type="submit" class="btn-primary">Выпустить API ключ</button>
+            </div>
+          </form>
+          <div id="keys-list" class="table-list"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Flexible Settings -->
+      <div class="admin-pane" data-apane="settings" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">ГИБКАЯ КОНФИГУРАЦИЯ · WISPBYTE CPU & CORS</div>
+              <h3 class="card-title">Настройки сервера, кэша и статических сайтов</h3>
+            </div>
+          </div>
+          <form id="settings-form" class="form-grid">
+            <label class="field">
+              <span>Название сайта</span>
+              <input type="text" name="site_title" />
+            </label>
+            <label class="field">
+              <span>Режим доступа к Web TTS (только Суперадмин)</span>
+              <select name="web_access_mode">
+                <option value="auth_required">Только по логину и паролю</option>
+                <option value="public">Открыт для всех</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Базовый префикс стандартного API</span>
+              <input type="text" name="api_prefix" placeholder="/api/v1" />
+            </label>
+            <label class="field">
+              <span>CORS домены для статических сайтов (* = все)</span>
+              <input type="text" name="cors_allowed_origins" placeholder="* или https://mysite.github.io" />
+            </label>
+            <label class="field">
+              <span>Открытый API каталог голосов (/info, /voices)</span>
+              <select name="public_api_discovery">
+                <option value="true">Открыт (удобно для статических сайтов)</option>
+                <option value="false">Только по API ключу</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Движок по умолчанию</span>
+              <select name="default_engine">
+                <option value="edge">edge</option>
+                <option value="piper">piper</option>
+                <option value="silero">silero</option>
+                <option value="sherpa">sherpa</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Голос по умолчанию</span>
+              <input type="text" name="default_voice" />
+            </label>
+            <label class="field">
+              <span>Кэш аудио (ускоряет до 1 мс и снижает CPU)</span>
+              <select name="audio_cache_enabled">
+                <option value="true">Включён (рекомендуется)</option>
+                <option value="false">Выключен</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Макс. размер кэша аудио (МБ)</span>
+              <input type="number" name="audio_cache_max_mb" min="4" max="2048" />
+            </label>
+            <label class="field">
+              <span>Лимит потоков CPU (1 = безопасно для Wispbyte &lt;15%)</span>
+              <input type="number" name="cpu_max_threads" min="1" max="8" />
+            </label>
+            <label class="field">
+              <span>Макс. длина текста (символов)</span>
+              <input type="number" name="max_text_length" min="100" max="50000" />
+            </label>
+            <label class="field">
+              <span>Глобальный лимит RPM / IP</span>
+              <input type="number" name="global_rate_limit_rpm" min="10" />
+            </label>
+            <label class="field">
+              <span>Макс. ONNX-моделей в ОЗУ</span>
+              <input type="number" name="model_cache_max_models" min="1" max="8" />
+            </label>
+            <label class="field">
+              <span>Автовыгрузка модели из ОЗУ (сек)</span>
+              <input type="number" name="model_idle_unload_sec" min="30" max="86400" />
+            </label>
+            <div class="form-actions-full">
+              <button type="submit" class="btn-primary">Сохранить настройки</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Admins & RBAC -->
+      <div class="admin-pane" data-apane="users" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">РОЛЕВАЯ МОДЕЛЬ (RBAC)</div>
+              <h3 class="card-title">Администраторы и права</h3>
+            </div>
+          </div>
+          <p class="muted">
+            Суперадминистратор создаётся <strong>исключительно через консоль Wispbyte</strong>. Здесь можно создавать обычных администраторов и выдавать им точные права.
+          </p>
+          <form id="admin-user-form" class="form-grid">
+            <label class="field">
+              <span>Логин нового админа</span>
+              <input type="text" id="new-admin-user" required placeholder="moderator" />
+            </label>
+            <label class="field">
+              <span>Пароль (от 8 символов)</span>
+              <input type="password" id="new-admin-pass" required minlength="8" placeholder="••••••••" />
+            </label>
+            <div class="perms-box form-actions-full" id="new-admin-perms"></div>
+            <div class="form-actions-full">
+              <button type="submit" class="btn-primary">Создать администратора</button>
+            </div>
+          </form>
+          <div id="users-list" class="table-list"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Security -->
+      <div class="admin-pane" data-apane="security" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">FIREWALL & BANLIST</div>
+              <h3 class="card-title">Блокировка IP адресов</h3>
+            </div>
+          </div>
+          <form id="ban-form" class="form-grid">
+            <label class="field">
+              <span>IP адрес</span>
+              <input type="text" id="ban-ip" required placeholder="203.0.113.10" />
+            </label>
+            <label class="field">
+              <span>Причина</span>
+              <input type="text" id="ban-reason" placeholder="DDoS / брутфорс" />
+            </label>
+            <label class="field">
+              <span>Минут (пусто = навсегда)</span>
+              <input type="number" id="ban-minutes" min="1" />
+            </label>
+            <div class="form-actions-full">
+              <button type="submit" class="btn-primary">Заблокировать IP</button>
+            </div>
+          </form>
+          <div id="bans-list" class="table-list"></div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">IMMUTABLE AUDIT LOG</div>
+              <h3 class="card-title">Журнал событий безопасности</h3>
+            </div>
+            <button type="button" class="mini-pill" id="btn-refresh-audit">Обновить</button>
+          </div>
+          <div id="audit-list" class="table-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ACCOUNT / 2FA / SESSIONS -->
+    <section id="view-account" class="view-section" data-view="account" hidden>
+      <div id="account-logged-out" class="glass-card">
+        <div class="eyebrow">АВТОРИЗАЦИЯ</div>
+        <h2 class="card-title">Вход в панель администратора</h2>
+        <form id="account-login-form" class="form-stack">
+          <label class="field">
+            <span>Логин</span>
+            <input type="text" id="acc-login-user" required />
+          </label>
+          <label class="field">
+            <span>Пароль</span>
+            <input type="password" id="acc-login-pass" required />
+          </label>
+          <label class="field" id="acc-totp-wrap" hidden>
+            <span>Код 2FA</span>
+            <input type="text" id="acc-login-totp" inputmode="numeric" />
+          </label>
+          <button type="submit" class="btn-primary">Войти</button>
+        </form>
+      </div>
+
+      <div id="account-logged-in" class="account-grid" hidden>
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">ПРОФИЛЬ БЕЗОПАСНОСТИ</div>
+              <h2 class="card-title" id="acc-username">—</h2>
+            </div>
+            <button type="button" class="btn-danger" id="btn-logout">Выйти</button>
+          </div>
+          <p class="muted" id="acc-role-info"></p>
+
+          <div class="sub-card">
+            <h4>Двухфакторная защита (Google Authenticator)</h4>
+            <p class="muted" id="tfa-status-text">Выключена</p>
+            <div class="row-gap">
+              <button type="button" class="btn-primary" id="btn-setup-2fa">Настроить 2FA</button>
+              <button type="button" class="btn-danger" id="btn-disable-2fa" hidden>Отключить 2FA</button>
+            </div>
+            <div id="tfa-setup-box" class="tfa-box" hidden>
+              <p class="muted">Добавьте секретный ключ в Google Authenticator:</p>
+              <code id="tfa-secret-code"></code>
+              <p class="muted">Резервные коды (сохраните!):</p>
+              <pre id="tfa-recovery-codes"></pre>
+              <div class="row-gap">
+                <input type="text" id="tfa-confirm-code" placeholder="6-значный код" inputmode="numeric" />
+                <button type="button" class="btn-primary" id="btn-confirm-2fa">Подтвердить 2FA</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">АКТИВНЫЕ СЕССИИ</div>
+              <h3 class="card-title">Устройства с доступом</h3>
+            </div>
+            <button type="button" class="mini-pill" id="btn-revoke-others">Сбросить остальные</button>
+          </div>
+          <div id="sessions-list" class="table-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Ergonomic Liquid Glass Bottom Dock -->
+  <nav id="mobile-dock" class="mobile-dock" aria-label="Навигация" hidden>
+    <button class="dock-btn active" data-view="studio" type="button">
+      <span class="dock-ico">◉</span><span>Студия</span>
+    </button>
+    <button class="dock-btn" data-view="api" type="button">
+      <span class="dock-ico">⌘</span><span>API</span>
+    </button>
+    <button class="dock-btn" data-view="admin" id="dock-admin-btn" type="button" hidden>
+      <span class="dock-ico">⚙</span><span>Админ</span>
+    </button>
+    <button class="dock-btn" data-view="account" id="dock-account-btn" type="button">
+      <span class="dock-ico">◎</span><span>Профиль</span>
+    </button>
+  </nav>
+
+  <script src="/static/app.js?v=2.1" defer></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# VoxGlass Lean Core (minimal disk & RAM footprint for Wispbyte.com)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+httpx>=0.27.0
+numpy>=1.26.0
+argon2-cffi>=23.1.0
+python-multipart>=0.0.9
+
+# Default zero-disk neural TTS (~2 MB, 300+ voices):
+edge-tts>=7.0.0
+
+# Optional local ONNX TTS engines (install ONLY the one(s) you need via Admin Panel or Console!):
+#   engine install piper   -> piper-tts (https://github.com/OHF-Voice/piper1-gpl)
+#   engine install silero  -> git+https://github.com/some1-in-here/silero-tts-onnx.git
+#   engine install sherpa  -> sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx)
